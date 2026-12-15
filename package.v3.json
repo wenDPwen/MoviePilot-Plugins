@@ -56,14 +56,15 @@
   },
   "RssMediaPicker": {
     "name": "RSS资源择优下载",
-    "description": "从RSS中识别影视资源，检查Emby媒体库是否已存在，并按大小与关键词策略择优下载。",
-    "labels": "RSS,下载,Emby,TMDB",
-    "version": "2.0.0",
+    "description": "按关键词和大小筛选 RSS 资源，跳过媒体库已有内容，择优下载或添加电影、电视剧订阅。",
+    "labels": "RSS,下载,订阅,Emby,TMDB",
+    "version": "2.0.1",
     "icon": "https://raw.githubusercontent.com/wenDPwen/MoviePilot-Plugins/main/icons/rss.png",
     "author": "wen",
     "author_icon": "https://raw.githubusercontent.com/wenDPwen/MoviePilot-Plugins/main/icons/author.jpg",
     "level": 2,
     "history": {
+      "v2.0.1": "新增处理方式：下载（默认）或订阅。订阅按电影或剧集的季去重，跳过已有订阅，历史和通知区分处理结果。",
       "v2.0.0": "从 v1.0.3 升级至 MoviePilot V3，使用宿主 SDK、一次性调度和新版通知。按媒体来源和原生 ID 归组，兼容旧下载历史；历史删除使用管理员登录态。",
       "v1.0.3": "替换插件图标，并设置作者图片为仓库内 author.jpg。",
       "v1.0.2": "历史记录订阅类型增加题材类型展示，缺失海报会自动补取，点击海报可放大查看。",

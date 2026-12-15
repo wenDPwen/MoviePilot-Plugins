@@ -66,12 +66,12 @@ def test_market_and_lifecycle(classes, identifier):
     plugin = classes[identifier]()
     entry = MARKET[identifier]
     assert LEGACY[identifier]['v3'] is False
-    assert entry['version'] == plugin.plugin_version == '2.0.0'
+    assert entry['version'] == plugin.plugin_version
     assert entry['system_version'] == '>=3.1.0'
     assert entry['name'] == plugin.plugin_name
     assert entry['icon'] == plugin.plugin_icon
     assert entry['description'] == plugin.plugin_desc
-    assert next(iter(entry['history'])) == 'v2.0.0'
+    assert next(iter(entry['history'])) == f'v{plugin.plugin_version}'
     assert plugin.plugin_config_prefix == identifier.lower() + '_'
     plugin.init_plugin({'enabled': True})
     assert len(plugin.get_service()) == 1

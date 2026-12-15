@@ -1,6 +1,7 @@
 import datetime
 import re
 import traceback
+from copy import copy
 from threading import Lock
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
@@ -11,6 +12,7 @@ from fastapi import Body, Depends, HTTPException
 
 from app import schemas
 from app.chain.download import DownloadChain
+from app.chain.subscribe import SubscribeChain
 from app.sdk import scheduler as scheduler_sdk
 from app.sdk.config import settings
 from app.sdk.media import Context, MediaInfo, MetaInfo, TorrentInfo, build_media_key, resolve_media_identity
@@ -30,15 +32,13 @@ class RssMediaPicker(_PluginBase):
     """
     RSS资源择优下载。
 
-    拉取RSS后先识别媒体信息，再按媒体来源、ID、季、集 归组：
-    - 媒体库已存在时跳过；
-    - 媒体库不存在时，每组按配置策略只选一个种子推送给下载器。
+    过滤 RSS 并检查媒体库后，按季集择优下载，或按电影、剧集的季创建订阅。
     """
 
     plugin_name = "RSS资源择优下载"
-    plugin_desc = "从RSS中识别影视资源，检查Emby媒体库是否已存在，并按大小与关键词策略择优下载。"
+    plugin_desc = "按关键词和大小筛选 RSS 资源，跳过媒体库已有内容，择优下载或添加电影、电视剧订阅。"
     plugin_icon = "https://raw.githubusercontent.com/wenDPwen/MoviePilot-Plugins/main/icons/rss.png"
-    plugin_version = "2.0.0"
+    plugin_version = "2.0.1"
     plugin_author = "wen"
     author_url = "https://github.com/wenDPwen"
     author_icon = "https://raw.githubusercontent.com/wenDPwen/MoviePilot-Plugins/main/icons/author.jpg"
@@ -56,6 +56,7 @@ class RssMediaPicker(_PluginBase):
     _clearflag: bool = False
     _cron: str = "*/30 * * * *"
     _rss_urls: str = ""
+    _mode: str = "download"
     _include: str = ""
     _exclude: str = ""
     _size_range: str = ""
@@ -110,6 +111,7 @@ class RssMediaPicker(_PluginBase):
         self._clear = bool(config.get("clear"))
         self._cron = config.get("cron") or "*/30 * * * *"
         self._rss_urls = config.get("rss_urls") or ""
+        self._mode = config.get("mode") or "download"
         self._include = config.get("include") or ""
         self._exclude = config.get("exclude") or ""
         self._size_range = config.get("size_range") or ""
@@ -187,7 +189,24 @@ class RssMediaPicker(_PluginBase):
                         "content": [
                             {
                                 "component": "VCol",
-                                "props": {"cols": 12, "md": 6},
+                                "props": {"cols": 12, "md": 4},
+                                "content": [{
+                                    "component": "VSelect",
+                                    "props": {
+                                        "model": "mode",
+                                        "label": "处理方式",
+                                        "items": [
+                                            {"title": "下载", "value": "download"},
+                                            {"title": "订阅", "value": "subscribe"},
+                                        ],
+                                        "hint": "订阅按电影或季添加到 MoviePilot，不直接下载 RSS 种子。",
+                                        "persistent-hint": True,
+                                    },
+                                }],
+                            },
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12, "md": 4},
                                 "content": [{
                                     "component": "VCronField",
                                     "props": {
@@ -199,7 +218,7 @@ class RssMediaPicker(_PluginBase):
                             },
                             {
                                 "component": "VCol",
-                                "props": {"cols": 12, "md": 6},
+                                "props": {"cols": 12, "md": 4},
                                 "content": [{
                                     "component": "VSelect",
                                     "props": {
@@ -300,6 +319,7 @@ class RssMediaPicker(_PluginBase):
             "clear": False,
             "cron": "*/30 * * * *",
             "rss_urls": "",
+            "mode": "download",
             "include": "",
             "exclude": "",
             "size_range": "",
@@ -326,6 +346,9 @@ class RssMediaPicker(_PluginBase):
         cards = []
         for item in history[:100]:
             title = item.get("title") or item.get("torrent_title") or "未知资源"
+            mode_label = "订阅" if item.get("mode") == "subscribe" else "下载"
+            result = {"downloaded": "已提交下载", "subscribed": "已添加订阅", "sub_exists": "订阅已存在",
+                      "exists": "媒体库已存在", "failed": "失败"}.get(item.get("action"), "-")
             poster = self.__history_poster(item)
             if poster and not item.get("poster"):
                 item["poster"] = poster
@@ -363,8 +386,9 @@ class RssMediaPicker(_PluginBase):
                                         "props": {"class": "pa-1 pe-8 break-words whitespace-break-spaces"},
                                         "text": title,
                                     },
+                                    self.__history_text(f"处理结果：{mode_label} · {result}"),
                                     self.__history_text(
-                                        f"订阅类型：{self.__history_type(item.get('media_type') or item.get('type') or '-', item.get('genres'))}"
+                                        f"媒体类型：{self.__history_type(item.get('media_type') or item.get('type') or '-', item.get('genres'))}"
                                     ),
                                     self.__history_text(f"上映地区：{item.get('region') or '-'}"),
                                     self.__history_text(f"上映时间：{item.get('release_date') or '-'}"),
@@ -405,14 +429,21 @@ class RssMediaPicker(_PluginBase):
             return
 
         with lock:
-            logger.info("开始执行RSS资源择优下载 ...")
+            mode = self._mode
+            if mode not in ("download", "subscribe"):
+                logger.error("RSS 处理方式无效，请重新选择下载或订阅")
+                return
+            subscribing = mode == "subscribe"
+            logger.info(f"开始执行 RSS 资源{'订阅' if subscribing else '下载'} ...")
             history: List[dict] = [] if self._clearflag else (self.get_data("history") or [])
             processed_keys = {
                 self.__history_key(item) for item in history
-                if item.get("action") in ["downloaded", "exists"] and item.get("key")
+                if item.get("key") and item.get("action") in ("downloaded", "exists", "subscribed", "sub_exists")
+                and not item.get("recheck_library")
             }
+            rechecks = {item["key"]: item for item in history if item.get("recheck_library") and item.get("key")}
 
-            candidates = self.__load_candidates(processed_keys=processed_keys)
+            candidates = self.__load_candidates(subscribing)
             if not candidates:
                 logger.info("RSS资源择优下载未获取到可处理候选资源")
                 self._clearflag = False
@@ -426,12 +457,14 @@ class RssMediaPicker(_PluginBase):
             stats = {
                 "groups": len(grouped),
                 "downloaded": 0,
+                "subscribed": 0,
+                "sub_exists": 0,
                 "exists": 0,
                 "failed": 0,
                 "skipped": 0,
             }
 
-            downloadchain = DownloadChain()
+            chain = SubscribeChain() if subscribing else DownloadChain()
             for key, group_items in grouped.items():
                 if key in processed_keys:
                     stats["skipped"] += 1
@@ -440,60 +473,89 @@ class RssMediaPicker(_PluginBase):
                 selected = self.__select_candidate(group_items)
                 meta: MetaInfo = selected["meta"]
                 mediainfo: MediaInfo = selected["mediainfo"]
-                torrentinfo: TorrentInfo = selected["torrentinfo"]
-                title = selected["title"]
+                try:
+                    exists, message = self.__media_exists(meta, mediainfo, group_items if subscribing else None)
+                    if exists:
+                        action = "exists"
+                    elif subscribing:
+                        action, message = self.__subscribe(chain, meta, mediainfo)
+                    else:
+                        download_id = chain.download_single(
+                            context=Context(meta_info=meta, media_info=mediainfo, torrent_info=selected["torrentinfo"]),
+                            downloader=self._downloader or None,
+                            save_path=self._save_path or None,
+                            username="RSS资源择优下载",
+                            source=self.plugin_name,
+                        )
+                        action = "downloaded" if download_id else "failed"
+                        message = f"已添加下载任务：{download_id}" if download_id else "添加下载任务失败"
+                except Exception as err:
+                    action, message = "failed", f"处理异常：{type(err).__name__}"
 
-                exists, exists_message = self.__media_exists(meta=meta, mediainfo=mediainfo)
-                if exists:
-                    logger.info(f"{mediainfo.title_year} {meta.season_episode or ''} 已存在，跳过")
-                    stats["exists"] += 1
-                    history.append(self.__history_item(
-                        action="exists",
-                        key=key,
-                        selected=selected,
-                        group_items=group_items,
-                        message=exists_message,
-                    ))
-                    continue
-
-                download_id = downloadchain.download_single(
-                    context=Context(
-                        meta_info=meta,
-                        media_info=mediainfo,
-                        torrent_info=torrentinfo,
-                    ),
-                    downloader=self._downloader or None,
-                    save_path=self._save_path or None,
-                    username="RSS资源择优下载",
-                    source=self.plugin_name,
-                )
-                if download_id:
-                    stats["downloaded"] += 1
-                    history.append(self.__history_item(
-                        action="downloaded",
-                        key=key,
-                        selected=selected,
-                        group_items=group_items,
-                        message=f"已添加下载任务：{download_id}",
-                    ))
-                    logger.info(f"{title} 已推送下载器：{download_id}")
-                else:
-                    stats["failed"] += 1
-                    history.append(self.__history_item(
-                        action="failed",
-                        key=key,
-                        selected=selected,
-                        group_items=group_items,
-                        message="添加下载任务失败",
-                    ))
-                    logger.error(f"{title} 添加下载任务失败")
+                if key in rechecks:
+                    if action == "exists":
+                        stats["skipped"] += 1
+                        continue
+                    history.remove(rechecks[key])
+                stats[action] += 1
+                record = self.__history_item(action, key, selected, group_items, message)
+                record["mode"] = mode
+                if subscribing and mediainfo.type == MediaType.TV:
+                    record["title"] = f"{mediainfo.title_year} {meta.season}"
+                    if action == "exists":
+                        # 在播剧后续可能出现新集，不能把当前已入库的集数当作整季永久完成。
+                        record["recheck_library"] = True
+                history.append(record)
+                log = logger.error if action == "failed" else logger.info
+                log(f"{record['title']}：{message}")
 
             self.save_data("history", history[-500:])
             self._clearflag = False
-            self.__notify_summary(stats)
+            if stats["skipped"] < stats["groups"]:
+                self.__notify_summary(stats, subscribing)
             logger.info(f"RSS资源择优下载完成：{stats}")
 
-    def __load_candidates(self, processed_keys: set) -> List[dict]:
+    def __subscribe(self, chain: SubscribeChain, meta: MetaInfo, mediainfo: MediaInfo) -> Tuple[str, str]:
+        if chain.exists(mediainfo=mediainfo, meta=meta):
+            return "sub_exists", "订阅已存在"
+        subscription_id, message = chain.add(
+            title=mediainfo.title,
+            year=mediainfo.year,
+            mtype=mediainfo.type,
+            media_source=mediainfo.media_source,
+            media_id=mediainfo.media_id,
+            season=meta.begin_season,
+            episode_group=getattr(mediainfo, "episode_group", None),
+            exist_ok=True,
+            username=self.plugin_name,
+            message=False,
+        )
+        if message == "订阅已存在":
+            return "sub_exists", message
+        if subscription_id:
+            return "subscribed", f"已添加订阅：{subscription_id}"
+        return "failed", message or "添加订阅失败"
+
+    @staticmethod
+    def __subscription_targets(candidate: dict) -> List[dict]:
+        media = candidate["mediainfo"]
+        meta = candidate["meta"]
+        key = f"subscribe|{media.type.value}|{build_media_key(media.media_source, media.media_id)}"
+        seasons = [None]
+        if media.type == MediaType.TV:
+            fallback_season = media.season if media.season is not None else 1
+            seasons = meta.season_list if meta.begin_season is not None else [fallback_season]
+        targets = []
+        for season in seasons:
+            target_meta = copy(meta)
+            target_meta.type = media.type
+            target_meta.begin_season = season
+            target_meta.end_season = None
+            target_key = key if season is None else f"{key}|S{season}"
+            targets.append({**candidate, "key": target_key, "meta": target_meta})
+        return targets
+
+    def __load_candidates(self, subscribing: bool) -> List[dict]:
         candidates = []
         rss_urls = [url.strip() for url in self._rss_urls.splitlines() if url.strip()]
         for url in rss_urls:
@@ -509,17 +571,18 @@ class RssMediaPicker(_PluginBase):
             logger.info(f"RSS {self.__safe_url(url)} 获取到 {len(results)} 条资源")
             for result in results:
                 try:
-                    candidate = self.__build_candidate(result=result, source_url=url)
+                    candidate = self.__build_candidate(result=result, source_url=url, subscribing=subscribing)
                     if not candidate:
                         continue
-                    if candidate["key"] in processed_keys:
-                        continue
-                    candidates.append(candidate)
+                    if subscribing:
+                        candidates.extend(self.__subscription_targets(candidate))
+                    else:
+                        candidates.append(candidate)
                 except Exception as err:
                     logger.error(f"解析RSS资源失败：{str(err)} - {traceback.format_exc()}")
         return candidates
 
-    def __build_candidate(self, result: dict, source_url: str) -> Optional[dict]:
+    def __build_candidate(self, result: dict, source_url: str, subscribing: bool = False) -> Optional[dict]:
         title = result.get("title") or ""
         description = result.get("description") or ""
         enclosure = result.get("enclosure") or result.get("link") or ""
@@ -527,7 +590,7 @@ class RssMediaPicker(_PluginBase):
         size = float(result.get("size") or 0)
         pubdate = result.get("pubdate")
 
-        if not title or not enclosure:
+        if not title or (not subscribing and not enclosure):
             return None
 
         match_text = f"{title} {description}"
@@ -600,11 +663,22 @@ class RssMediaPicker(_PluginBase):
             return min(candidates, key=lambda item: item.get("size") or 0)
         return candidates[0]
 
-    def __media_exists(self, meta: MetaInfo, mediainfo: MediaInfo) -> Tuple[bool, str]:
+    def __media_exists(self, meta: MetaInfo, mediainfo: MediaInfo,
+                       subscription_items: Optional[List[dict]] = None) -> Tuple[bool, str]:
         servers = self._emby_servers or [None]
         for server in servers:
             exist_info = self.chain.media_exists(mediainfo=mediainfo, server=server)
-            if self.__exist_info_matches(meta=meta, mediainfo=mediainfo, exist_info=exist_info):
+            if not exist_info:
+                continue
+            if subscription_items and mediainfo.type == MediaType.TV:
+                season = meta.begin_season
+                library = self.__normalize_seasons(exist_info.seasons or {})
+                expected = set((mediainfo.seasons or {}).get(season) or [])
+                expected.update(ep for item in subscription_items for ep in item["meta"].episode_list)
+                matches = bool(expected) and expected.issubset(library.get(season, []))
+            else:
+                matches = self.__exist_info_matches(meta=meta, mediainfo=mediainfo, exist_info=exist_info)
+            if matches:
                 server_name = server or "默认媒体服务器"
                 return True, f"{server_name} 已存在 {build_media_key(mediainfo.media_source, mediainfo.media_id)}"
         return False, ""
@@ -817,14 +891,17 @@ class RssMediaPicker(_PluginBase):
             "text": text,
         }
 
-    def __notify_summary(self, stats: dict):
+    def __notify_summary(self, stats: dict, subscribing: bool):
         if not self._notify:
             return
+        mode_label = "订阅" if subscribing else "下载"
+        result = (f"已添加订阅：{stats['subscribed']}\n订阅已存在：{stats['sub_exists']}" if subscribing
+                  else f"已下载：{stats['downloaded']}")
         text = (
             f"本次处理媒体组：{stats.get('groups', 0)}\n"
-            f"已下载：{stats.get('downloaded', 0)}\n"
+            f"{result}\n"
             f"媒体库已存在：{stats.get('exists', 0)}\n"
-            f"下载失败：{stats.get('failed', 0)}\n"
+            f"{mode_label}失败：{stats.get('failed', 0)}\n"
             f"历史跳过：{stats.get('skipped', 0)}"
         )
         self.post_message(mtype=MessageType.Plugin, title=self.plugin_name, text=text)
@@ -837,6 +914,7 @@ class RssMediaPicker(_PluginBase):
             "clear": self._clear,
             "cron": self._cron,
             "rss_urls": self._rss_urls,
+            "mode": self._mode,
             "include": self._include,
             "exclude": self._exclude,
             "size_range": self._size_range,
@@ -888,7 +966,7 @@ class RssMediaPicker(_PluginBase):
         normalized = {}
         for season, episodes in seasons.items():
             season_no = RssMediaPicker.__to_int(season)
-            if not season_no:
+            if season_no is None:
                 continue
             normalized[season_no] = [
                 ep for ep in [RssMediaPicker.__to_int(item) for item in (episodes or [])] if ep

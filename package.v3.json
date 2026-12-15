@@ -1,0 +1,98 @@
+{
+  "SunnySign": {
+    "name": "Sunny签到",
+    "description": "SunnyPT 每日签到，支持 Cookie 优先与自动保存、账号密码后备登录、魔力奖励、绿色签到日历和通知。",
+    "labels": "SunnyPT,签到,魔力,Cookie",
+    "version": "2.0.0",
+    "icon": "https://raw.githubusercontent.com/wenDPwen/MoviePilot-Plugins/main/icons/sunny-logo.png",
+    "author": "wen",
+    "author_icon": "https://raw.githubusercontent.com/wenDPwen/MoviePilot-Plugins/main/icons/author.jpg",
+    "level": 2,
+    "history": {
+      "v2.0.0": "从 v1.0.2 升级至 MoviePilot V3，使用宿主 SDK、一次性调度和新版通知。保留原配置、签到记录和日历。",
+      "v1.0.2": "站点原版太阳 Logo 改为仓库托管，使用新图片路径避开旧缓存，修复站点直链加载失败时显示默认拼图的问题。",
+      "v1.0.1": "名称统一为 Sunny签到，直接引用 SunnyPT 站点原版太阳 Logo，避免未发布的仓库图标链接无法显示。",
+      "v1.0.0": "初始版本：Cookie 优先、账号密码登录并自动回填 Cookie、定时签到与状态复查、今日魔力奖励、绿色签到日历和通知；不自动补签。"
+    },
+    "system_version": ">=3.1.0"
+  },
+  "WnflbSign": {
+    "name": "福利吧自动签到",
+    "description": "福利吧论坛每日签到，支持 Cookie 自动保存、账号密码和安全问题登录、福利统计、绿色签到日历和结果通知。",
+    "labels": "福利吧,签到,Discuz,Cookie",
+    "version": "2.0.0",
+    "icon": "https://raw.githubusercontent.com/wenDPwen/MoviePilot-Plugins/main/icons/wnflb-favicon.png",
+    "author": "wen",
+    "author_icon": "https://raw.githubusercontent.com/wenDPwen/MoviePilot-Plugins/main/icons/author.jpg",
+    "level": 2,
+    "history": {
+      "v2.0.0": "从 v1.0.5 升级至 MoviePilot V3，使用宿主 SDK、一次性调度和新版通知。保留原配置、签到记录和日历。",
+      "v1.0.5": "改用站点方形拇指 favicon，避免横版文字 Logo 在插件卡片中裁切；使用新图片路径避开旧缓存。",
+      "v1.0.4": "替换为福利吧论坛首页原版 Logo，图标保存到本仓库。",
+      "v1.0.3": "修复页面解码过于严格导致登录后复查失败：支持 HTTP/meta/XML 字符集、UTF-8/GB18030 回退及少量异常字节容错，仍严格校验业务状态。",
+      "v1.0.2": "增加不含凭证的登录响应类型、表单及认证 Cookie 状态诊断；兼容转义及 HTML 分隔的错误提示；移除浏览器脚本提交时不会发送的按钮字段。",
+      "v1.0.1": "对齐 Discuz 登录表单的 inajax 参数及 Referer；读取登录响应并输出脱敏分类原因，区分凭证拒绝、验证码、次数限制与登录后状态复查失败。",
+      "v1.0.0": "初始版本：支持 Cookie 优先及自动回填、账号密码和安全问题、定时签到、结果复查、福利统计、签到日历和通知；不自动补签。"
+    },
+    "system_version": ">=3.1.0"
+  },
+  "FrameHdrSign": {
+    "name": "帧影自动签到",
+    "description": "帧影每日自动签到，支持 Cookie 与用户名/邮箱密码登录、积分统计、签到日历和结果通知。",
+    "labels": "帧影,签到,积分,Cookie",
+    "version": "2.0.0",
+    "icon": "https://raw.githubusercontent.com/wenDPwen/MoviePilot-Plugins/main/icons/framehdrsign.jpg",
+    "author": "wen",
+    "author_icon": "https://raw.githubusercontent.com/wenDPwen/MoviePilot-Plugins/main/icons/author.jpg",
+    "level": 2,
+    "history": {
+      "v2.0.0": "从 v1.0.3 升级至 MoviePilot V3，使用宿主 SDK、一次性调度和新版通知。保留原配置、签到记录和日历。",
+      "v1.0.3": "替换为帧影站点原版黑底白字图标，图标保存到本仓库。",
+      "v1.0.2": "登录后自动回填 Cookie 配置并优先复用；会话更新保留历史记录；签到日历改为绿色状态卡片，突出今天并区分补签。",
+      "v1.0.1": "修复签到接口跳转 /api/login.php 时未识别登录失效、无法触发账号密码后备登录的问题。",
+      "v1.0.0": "初始版本：支持 Cookie 优先、账号密码后备登录、定时签到、状态复查、积分日历、执行记录及通知；不自动补签。"
+    },
+    "system_version": ">=3.1.0"
+  },
+  "RssMediaPicker": {
+    "name": "RSS资源择优下载",
+    "description": "从RSS中识别影视资源，检查Emby媒体库是否已存在，并按大小与关键词策略择优下载。",
+    "labels": "RSS,下载,Emby,TMDB",
+    "version": "2.0.0",
+    "icon": "https://raw.githubusercontent.com/wenDPwen/MoviePilot-Plugins/main/icons/rss.png",
+    "author": "wen",
+    "author_icon": "https://raw.githubusercontent.com/wenDPwen/MoviePilot-Plugins/main/icons/author.jpg",
+    "level": 2,
+    "history": {
+      "v2.0.0": "从 v1.0.3 升级至 MoviePilot V3，使用宿主 SDK、一次性调度和新版通知。按媒体来源和原生 ID 归组，兼容旧下载历史；历史删除使用管理员登录态。",
+      "v1.0.3": "替换插件图标，并设置作者图片为仓库内 author.jpg。",
+      "v1.0.2": "历史记录订阅类型增加题材类型展示，缺失海报会自动补取，点击海报可放大查看。",
+      "v1.0.1": "优化历史记录展示：显示海报、名称、订阅类型、上映地区、上映时间和加入时间。",
+      "v1.0.0": "初始版本：支持RSS解析、TMDB归组、Emby存在性检查、关键词/大小过滤和择优下载。"
+    },
+    "system_version": ">=3.1.0"
+  },
+  "CinemaMovieSubscribe": {
+    "name": "院线电影订阅",
+    "description": "自动发现国内、香港、澳门、台湾院线上映电影，可按类型限制订阅，媒体库不存在时自动添加电影订阅。",
+    "labels": "院线,电影,订阅,类型,动漫,TMDB,Emby",
+    "version": "2.0.0",
+    "icon": "https://raw.githubusercontent.com/wenDPwen/MoviePilot-Plugins/main/icons/movie.jpg",
+    "author": "wen",
+    "author_icon": "https://raw.githubusercontent.com/wenDPwen/MoviePilot-Plugins/main/icons/author.jpg",
+    "level": 2,
+    "history": {
+      "v2.0.0": "从 v1.1.7 升级至 MoviePilot V3，使用宿主 SDK、一次性调度和新版通知。订阅改用媒体来源和原生 ID，沿用旧的已处理记录；历史删除使用管理员登录态。",
+      "v1.1.7": "新增独立已处理记录：插件添加过、媒体库已存在或订阅已存在的电影，后续即使在 MP 删除订阅也不会被自动加回。",
+      "v1.1.6": "修正开启点映/小规模院线后，早期点映日期可能压掉窗口内正式上映日期的问题；恢复按原始发行年份差识别老片复映的兜底过滤；修复 Emby 服务器名被强制大写导致存在性检查失准。",
+      "v1.1.5": "替换插件图标，并设置作者图片为仓库内 author.jpg。",
+      "v1.1.4": "历史记录订阅类型增加题材类型展示，缺失海报会自动补取，点击海报可放大查看。",
+      "v1.1.3": "优化历史记录展示：显示海报、电影名称、订阅类型、上映地区、上映时间和加入时间。",
+      "v1.1.2": "调整院线日期匹配：按目标地区最早有效院线上映日期判断，复映/重映记录不再触发订阅。",
+      "v1.1.1": "新增复映/重映记录识别。",
+      "v1.1.0": "新增订阅类型限制：可按 TMDB 电影类型过滤，例如只订阅动画/动漫院线电影。",
+      "v1.0.0": "初始版本：支持 CN/HK/MO/TW 院线电影发现、上映日期范围过滤、Emby存在性检查和自动电影订阅。"
+    },
+    "system_version": ">=3.1.0"
+  }
+}
